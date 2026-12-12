@@ -1,8 +1,11 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
+using System.IO;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Windows.Forms;
 
 namespace NemesIISChecker
@@ -15,6 +18,8 @@ namespace NemesIISChecker
         private readonly Panel _header;
         private readonly Label _headerTitle;
         private readonly Label _headerSubtitle;
+        private readonly Panel _appUpdateHost;
+        private readonly Button _appUpdate;
         private readonly Panel _bottom;
         private readonly FlowLayoutPanel _buttons;
         private readonly Label _detailTitle;
@@ -33,6 +38,7 @@ namespace NemesIISChecker
         private readonly Label _iisBody;
         private readonly Label _dotNetBody;
         private readonly Label _patchBody;
+        private readonly FlowLayoutPanel _patchList;
         private readonly TextBox _details;
         private readonly Label _status;
         private readonly Button _recheckButton;
@@ -45,6 +51,10 @@ namespace NemesIISChecker
         private bool _busy;
         private bool _fitting;
         private bool _layoutReady;
+        private ReleaseInfo _release;
+        private bool _releaseChecking;
+        private bool _releaseBusy;
+        private ReleaseClick _releaseClick;
 
         internal bool PreviewMode;
         internal string PreviewPath;
@@ -88,8 +98,31 @@ namespace NemesIISChecker
                 Padding = new Padding(26, 0, 16, 8),
                 TextAlign = ContentAlignment.MiddleLeft
             };
+            _appUpdateHost = new Panel
+            {
+                Dock = DockStyle.Right,
+                BackColor = Color.FromArgb(27, 36, 48),
+                Padding = new Padding(8, 12, 18, 12),
+                Width = 180
+            };
+            _appUpdate = new Button
+            {
+                Dock = DockStyle.Fill,
+                Text = L.Get("AppUpdateChecking"),
+                FlatStyle = FlatStyle.Flat,
+                Cursor = Cursors.Default,
+                UseVisualStyleBackColor = false,
+                BackColor = Color.FromArgb(27, 36, 48),
+                ForeColor = Color.FromArgb(186, 198, 214),
+                TextAlign = ContentAlignment.MiddleCenter
+            };
+            _appUpdate.FlatAppearance.BorderSize = 1;
+            _appUpdate.FlatAppearance.BorderColor = Color.FromArgb(70, 84, 102);
+            _appUpdate.Click += delegate { OnAppUpdate(); };
+            _appUpdateHost.Controls.Add(_appUpdate);
             _header.Controls.Add(_headerSubtitle);
             _header.Controls.Add(_headerTitle);
+            _header.Controls.Add(_appUpdateHost);
             _header.Height = _headerTitle.Height + _headerSubtitle.Height;
 
             _riskPanel = new Panel { Dock = DockStyle.Top, Height = 92 };
@@ -148,6 +181,19 @@ namespace NemesIISChecker
             _cards.Controls.Add(MakeCard(L.Get("CardIis"), out _iisBody), 1, 0);
             _cards.Controls.Add(MakeCard(L.Get("CardDotNet"), out _dotNetBody), 0, 1);
             _cards.Controls.Add(MakeCard(L.Get("CardPatch"), out _patchBody), 1, 1);
+            _patchBody.Dock = DockStyle.Top;
+            _patchList = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                FlowDirection = FlowDirection.TopDown,
+                WrapContents = false,
+                AutoSize = false,
+                Visible = false,
+                Margin = new Padding(0, 6, 0, 0),
+                Padding = new Padding(0)
+            };
+            _patchBody.Parent.Controls.Add(_patchList);
+            _patchBody.Parent.Controls.SetChildIndex(_patchList, 0);
             var detail = new Panel { Dock = DockStyle.Fill, BackColor = Color.White, Margin = new Padding(6), Padding = new Padding(12) };
             _detailTitle = new Label { Dock = DockStyle.Top, AutoSize = false, Height = 24, Font = _sectionFont, Text = L.Get("DetailTitle"), ForeColor = Color.FromArgb(90, 102, 118) };
             _details = new TextBox { Dock = DockStyle.Fill, Multiline = true, WordWrap = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.None, BackColor = Color.White, Font = Font };
@@ -167,7 +213,7 @@ namespace NemesIISChecker
             {
                 if (e.KeyCode == Keys.F5) { e.Handled = true; BeginCheck(); }
             };
-            Shown += delegate { _layoutReady = true; FitToMonitor(); RefreshLayout(); };
+            Shown += delegate { _layoutReady = true; FitToMonitor(); RefreshLayout(); BeginReleaseCheck(); };
             Resize += delegate { if (_layoutReady && !_fitting) RefreshLayout(); };
             Load += delegate { BeginCheck(); };
             ApplyOsScale();
@@ -209,6 +255,7 @@ namespace NemesIISChecker
         {
             if (disposing)
             {
+                if (_appUpdate != null && _appUpdate.Font != null && _appUpdate.Font != Font) _appUpdate.Font.Dispose();
                 _titleFont.Dispose();
                 _riskFont.Dispose();
                 _sectionFont.Dispose();
@@ -262,6 +309,7 @@ namespace NemesIISChecker
             _iisBody.Text = IisCard(result);
             _dotNetBody.Text = DotNetCard(result);
             _patchBody.Text = PatchCard(result);
+            FillPatchOffers(assessment);
             _details.Text = result.ReportText ?? "";
             _status.Text = L.Format("StatusReady", DateTime.Now.ToString("HH:mm:ss"));
             _downloadButton.Enabled = assessment.DownloadKbs.Count > 0;
@@ -272,6 +320,14 @@ namespace NemesIISChecker
             RefreshLayout();
             if (PreviewMode && !string.IsNullOrEmpty(PreviewPath))
             {
+                var waited = 0;
+                while (_releaseChecking && waited < 8000)
+                {
+                    Application.DoEvents();
+                    Thread.Sleep(50);
+                    waited += 50;
+                }
+                RefreshLayout();
                 Refresh();
                 using (var bitmap = new Bitmap(Width, Height))
                 {
@@ -356,11 +412,25 @@ namespace NemesIISChecker
             var assessment = result.Assessment;
             if (assessment == null) return "";
             if (!assessment.Applies) return L.Get("PatchNoneNeeded");
-            if (assessment.DownloadKbs.Count == 0) return assessment.FullyPatched ? L.Get("FileOk") : L.Get("PatchUncovered");
-            var kbs = string.Join(", ", assessment.DownloadKbs.ToArray());
-            var state = assessment.FullyPatched ? L.Format("PatchOk", kbs) : L.Format("PatchMissing", kbs);
-            var files = assessment.FullyPatched ? L.Get("FileOk") : L.Get("FileLow");
-            return state + "\r\n" + files;
+            if (assessment.FullyPatched)
+            {
+                var installed = JoinedLineKbs(result);
+                return string.IsNullOrEmpty(installed) ? L.Get("FileOk") : L.Format("PatchOk", installed) + "\r\n" + L.Get("FileOk");
+            }
+            if (assessment.DownloadKbs.Count == 0) return L.Get("PatchUncovered");
+            return L.Format("PatchMissing", string.Join(", ", assessment.DownloadKbs.ToArray())) + "\r\n" + L.Get("FileLow");
+        }
+
+        private static string JoinedLineKbs(InspectionResult result)
+        {
+            var names = new List<string>();
+            if (result.Lines == null) return "";
+            foreach (var line in result.Lines)
+            {
+                if (string.IsNullOrEmpty(line.Kb) || names.Contains(line.Kb)) continue;
+                names.Add(line.Kb);
+            }
+            return string.Join(", ", names.ToArray());
         }
 
         private void SetAccent(Assessment assessment)
@@ -375,6 +445,52 @@ namespace NemesIISChecker
             StyleButton(_elevateButton, false);
         }
 
+        private void FillPatchOffers(Assessment assessment)
+        {
+            while (_patchList.Controls.Count > 0)
+            {
+                var row = _patchList.Controls[0];
+                _patchList.Controls.RemoveAt(0);
+                row.Dispose();
+            }
+            var offers = assessment == null ? null : assessment.Offers;
+            var show = offers != null && offers.Count > 0 && !assessment.FullyPatched;
+            _patchList.Visible = show;
+            if (!show) return;
+            var buttonHeight = Math.Max(28, _recheckButton.Height);
+            foreach (var offer in offers)
+            {
+                var button = new Button
+                {
+                    Text = L.Get("BtnDownloadOne"),
+                    Tag = offer.Kb,
+                    Height = buttonHeight,
+                    Dock = DockStyle.Right,
+                    FlatStyle = FlatStyle.Flat,
+                    Cursor = Cursors.Hand,
+                    UseVisualStyleBackColor = false,
+                    Margin = new Padding(8, 0, 0, 0)
+                };
+                button.Width = TextRenderer.MeasureText(button.Text, Font).Width + Math.Max(16, buttonHeight / 2);
+                button.FlatAppearance.BorderSize = 1;
+                StyleButton(button, true);
+                button.Click += DownloadOne;
+                var caption = new Label
+                {
+                    AutoSize = false,
+                    Dock = DockStyle.Fill,
+                    Text = offer.Kb + "   " + PatchCatalog.OfferText(offer),
+                    TextAlign = ContentAlignment.MiddleLeft,
+                    AutoEllipsis = true,
+                    ForeColor = Color.FromArgb(31, 42, 55)
+                };
+                var row = new Panel { Height = buttonHeight, Margin = new Padding(0, 4, 0, 0) };
+                row.Controls.Add(caption);
+                row.Controls.Add(button);
+                _patchList.Controls.Add(row);
+            }
+        }
+
         private void Download()
         {
             if (_last == null || _last.Assessment == null || _last.Assessment.DownloadKbs.Count == 0) return;
@@ -383,6 +499,22 @@ namespace NemesIISChecker
                 foreach (var kb in _last.Assessment.DownloadKbs)
                     UpdateLauncher.OpenUrl(PatchCatalog.CatalogUrl(kb));
                 _status.Text = L.Format("StatusDownload", string.Join(", ", _last.Assessment.DownloadKbs.ToArray()), _last.Architecture);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, L.Format("MsgUrlFailed", ex.Message), L.Get("BtnDownload"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        private void DownloadOne(object sender, EventArgs e)
+        {
+            var button = sender as Button;
+            var kb = button == null ? null : button.Tag as string;
+            if (string.IsNullOrEmpty(kb) || _last == null) return;
+            try
+            {
+                UpdateLauncher.OpenUrl(PatchCatalog.CatalogUrl(kb));
+                _status.Text = L.Format("StatusDownload", kb, _last.Architecture);
             }
             catch (Exception ex)
             {
@@ -445,6 +577,11 @@ namespace NemesIISChecker
             _installButton.Enabled = !busy;
             _updateButton.Enabled = !busy;
             _elevateButton.Enabled = !busy;
+            foreach (Control row in _patchList.Controls)
+            {
+                foreach (Control child in row.Controls)
+                    child.Enabled = !busy;
+            }
             UseWaitCursor = busy;
         }
 
@@ -544,11 +681,151 @@ namespace NemesIISChecker
             }
         }
 
+        private void BeginReleaseCheck()
+        {
+            if (_releaseChecking || _releaseBusy) return;
+            _releaseChecking = true;
+            ShowRelease(L.Get("AppUpdateChecking"), false, ReleaseClick.None);
+            var thread = new Thread(new ThreadStart(delegate
+            {
+                ReleaseInfo info = null;
+                Exception error = null;
+                try { info = ReleaseCheck.Fetch(); }
+                catch (Exception ex) { error = ex; }
+                DeliverRelease(delegate
+                {
+                    _releaseChecking = false;
+                    if (IsDisposed) return;
+                    if (error != null || info == null || info.Version == null || string.IsNullOrEmpty(info.DownloadUrl))
+                    {
+                        ShowRelease(L.Get("AppUpdateFailed"), false, ReleaseClick.Retry);
+                        return;
+                    }
+                    _release = info;
+                    if (ReleaseCheck.IsNewer(info.Version, ReleaseCheck.Current))
+                        ShowRelease(L.Format("AppUpdateReady", info.Tag), true, ReleaseClick.Download);
+                    else
+                        ShowRelease(L.Get("AppUpdateCurrent"), false, ReleaseClick.None);
+                });
+            }));
+            thread.IsBackground = true;
+            thread.Start();
+        }
+
+        private void OnAppUpdate()
+        {
+            if (_releaseBusy) return;
+            if (_releaseClick == ReleaseClick.Retry)
+            {
+                BeginReleaseCheck();
+                return;
+            }
+            if (_releaseClick != ReleaseClick.Download || _release == null || string.IsNullOrEmpty(_release.DownloadUrl)) return;
+            using (var dialog = new SaveFileDialog())
+            {
+                dialog.Title = L.Get("AppUpdateSaveTitle");
+                dialog.FileName = string.IsNullOrEmpty(_release.FileName) ? "NemesIISChecker.zip" : _release.FileName;
+                dialog.Filter = "Zip (*.zip)|*.zip|All (*.*)|*.*";
+                dialog.OverwritePrompt = true;
+                var downloads = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+                if (Directory.Exists(downloads)) dialog.InitialDirectory = downloads;
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                StartReleaseDownload(dialog.FileName);
+            }
+        }
+
+        private void StartReleaseDownload(string path)
+        {
+            _releaseBusy = true;
+            var url = _release.DownloadUrl;
+            var name = _release.FileName;
+            var tag = _release.Tag;
+            ShowRelease(L.Get("AppUpdateDownloading"), true, ReleaseClick.None);
+            _status.Text = L.Format("AppUpdateDownloadingStatus", name);
+            var thread = new Thread(new ThreadStart(delegate
+            {
+                Exception error = null;
+                var part = path + ".part";
+                try
+                {
+                    ReleaseCheck.Download(url, part);
+                    if (File.Exists(path)) File.Replace(part, path, null);
+                    else File.Move(part, path);
+                }
+                catch (Exception ex)
+                {
+                    error = ex;
+                    try { if (File.Exists(part)) File.Delete(part); }
+                    catch (IOException) { }
+                    catch (UnauthorizedAccessException) { }
+                }
+                DeliverRelease(delegate
+                {
+                    _releaseBusy = false;
+                    if (IsDisposed) return;
+                    ShowRelease(L.Format("AppUpdateReady", tag), true, ReleaseClick.Download);
+                    if (error != null)
+                    {
+                        MessageBox.Show(this, L.Format("AppUpdateDownloadFailed", error.Message), L.Get("AppUpdateSaveTitle"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        return;
+                    }
+                    _status.Text = L.Format("AppUpdateSaved", path);
+                });
+            }));
+            thread.IsBackground = true;
+            thread.Start();
+        }
+
+        private void DeliverRelease(Action action)
+        {
+            try
+            {
+                if (!IsHandleCreated || IsDisposed) return;
+                BeginInvoke(action);
+            }
+            catch (InvalidOperationException) { }
+        }
+
+        private void ShowRelease(string text, bool prominent, ReleaseClick click)
+        {
+            _releaseClick = click;
+            var previous = _appUpdate.Font;
+            var next = new Font(Font, prominent ? FontStyle.Bold : FontStyle.Regular);
+            _appUpdate.Font = next;
+            if (previous != null && previous != Font) previous.Dispose();
+            _appUpdate.Text = text;
+            _appUpdate.BackColor = prominent ? Color.FromArgb(255, 176, 0) : Color.FromArgb(27, 36, 48);
+            _appUpdate.ForeColor = prominent ? Color.FromArgb(27, 36, 48) : Color.FromArgb(186, 198, 214);
+            _appUpdate.FlatAppearance.BorderSize = prominent ? 0 : 1;
+            _appUpdate.FlatAppearance.BorderColor = prominent ? Color.FromArgb(255, 176, 0) : Color.FromArgb(70, 84, 102);
+            _appUpdate.FlatAppearance.MouseOverBackColor = prominent ? Color.FromArgb(255, 196, 40) : Color.FromArgb(37, 48, 64);
+            _appUpdate.FlatAppearance.MouseDownBackColor = prominent ? Color.FromArgb(230, 150, 0) : Color.FromArgb(27, 36, 48);
+            _appUpdate.Cursor = click == ReleaseClick.None ? Cursors.Default : Cursors.Hand;
+            FitAppUpdate();
+            _header.PerformLayout();
+        }
+
+        private void FitAppUpdate()
+        {
+            var text = string.IsNullOrEmpty(_appUpdate.Text) ? " " : _appUpdate.Text;
+            var measured = TextRenderer.MeasureText(text, _appUpdate.Font);
+            var extra = Math.Max(28, measured.Height);
+            _appUpdateHost.Width = measured.Width + extra + _appUpdateHost.Padding.Horizontal;
+        }
+
+        private enum ReleaseClick
+        {
+            None,
+            Download,
+            Retry
+        }
+
         private void FitChrome()
         {
             _headerTitle.Height = LineSpacing(_titleFont) + Math.Max(8, _headerTitle.Padding.Vertical);
             _headerSubtitle.Height = LineSpacing(Font) + Math.Max(6, _headerSubtitle.Padding.Vertical);
             _header.Height = _headerTitle.Height + _headerSubtitle.Height;
+            FitAppUpdate();
             _detailTitle.Height = HeadingHeight();
             var heading = HeadingHeight();
             foreach (Control card in _cards.Controls)
@@ -605,6 +882,8 @@ namespace NemesIISChecker
             var width = _osBody.ClientSize.Width;
             if (width < 40) width = Math.Max(40, (_cards.ClientSize.Width - _cards.Padding.Horizontal) / 2 - 40);
             if (width < 40) return;
+            _patchBody.Height = TextHeight(_patchBody, width);
+            FitPatchList(width);
             _cards.RowStyles[0].Height = CardHeight(_osBody, _iisBody, width);
             _cards.RowStyles[1].Height = CardHeight(_dotNetBody, _patchBody, width);
         }
@@ -619,7 +898,23 @@ namespace NemesIISChecker
         {
             var card = body.Parent;
             var chrome = card == null ? 38 : card.Margin.Vertical + card.Padding.Vertical + Math.Max(4, card.Padding.Bottom);
-            return heading + TextHeight(body, width) + chrome;
+            var extra = 0;
+            if (body == _patchBody && _patchList.Visible)
+                extra = _patchList.Height + _patchList.Margin.Vertical;
+            return heading + TextHeight(body, width) + extra + chrome;
+        }
+
+        private void FitPatchList(int width)
+        {
+            if (!_patchList.Visible) return;
+            var height = 0;
+            foreach (Control row in _patchList.Controls)
+            {
+                row.Width = Math.Max(40, width);
+                height += row.Height + row.Margin.Vertical;
+            }
+            _patchList.Width = Math.Max(40, width);
+            _patchList.Height = height;
         }
 
         private static int LineSpacing(Font font)

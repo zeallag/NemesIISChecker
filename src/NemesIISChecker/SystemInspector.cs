@@ -312,11 +312,17 @@ namespace NemesIISChecker
             var kbCache = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
             foreach (var update in requirements.Updates)
             {
-                bool found;
-                if (!kbCache.TryGetValue(update.Kb, out found))
+                var found = false;
+                var evidence = update.EvidenceKbs.Count == 0 ? new List<string> { update.Kb } : update.EvidenceKbs;
+                foreach (var kb in evidence)
                 {
-                    found = IsKbInstalled(update.Kb);
-                    kbCache[update.Kb] = found;
+                    bool installed;
+                    if (!kbCache.TryGetValue(kb, out installed))
+                    {
+                        installed = IsKbInstalled(kb);
+                        kbCache[kb] = installed;
+                    }
+                    if (installed) found = true;
                 }
 
                 var belonging = new List<Version>();
@@ -335,7 +341,7 @@ namespace NemesIISChecker
                     Lowest = PatchCatalog.Lowest(belonging),
                     FileCount = belonging.Count,
                     KbFound = found,
-                    Passed = PatchCatalog.IsLinePatched(update.FixedVersion, belonging, anyOtherV4, found, update.Family == FrameworkFamily.Net35)
+                    Passed = PatchCatalog.IsLinePatched(update.FixedVersion, belonging, anyOtherV4, found, update.Family == FrameworkFamily.Net35, update.FilesDecide)
                 });
             }
         }

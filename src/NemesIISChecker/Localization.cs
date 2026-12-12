@@ -14,6 +14,15 @@ namespace NemesIISChecker
             Add("AppTitle", "NemesIIS patch check — CVE-2026-142748", "NemesIIS 补丁检查 — CVE-2026-142748", "NemesIIS 補丁檢查 — CVE-2026-142748");
             Add("HeaderTitle", "NemesIIS patch check", "NemesIIS 补丁检查", "NemesIIS 補丁檢查");
             Add("HeaderSubtitle", "CVE-2026-142748 · CVSS 9.8 · CISA KEV · December 8, 2026", "CVE-2026-142748 · CVSS 9.8 · CISA KEV · 2026-12-08", "CVE-2026-142748 · CVSS 9.8 · CISA KEV · 2026-12-08");
+            Add("AppUpdateChecking", "Checking for updates…", "正在检查更新…", "正在檢查更新…");
+            Add("AppUpdateCurrent", "Up to date", "已是最新版本", "已是最新版本");
+            Add("AppUpdateReady", "Update to {0}", "更新到 {0}", "更新到 {0}");
+            Add("AppUpdateFailed", "Could not check for updates", "无法检查更新", "無法檢查更新");
+            Add("AppUpdateSaveTitle", "Download the new version", "下载新版本", "下載新版本");
+            Add("AppUpdateDownloading", "Downloading…", "正在下载…", "正在下載…");
+            Add("AppUpdateDownloadingStatus", "Downloading {0} from GitHub…", "正在从 GitHub 下载 {0}…", "正在從 GitHub 下載 {0}…");
+            Add("AppUpdateSaved", "Saved the new version to {0}", "新版本已下载到 {0}", "新版本已下載到 {0}");
+            Add("AppUpdateDownloadFailed", "The download failed: {0}", "下载失败：{0}", "下載失敗：{0}");
             Add("CheckingTitle", "Checking", "正在检查", "正在檢查");
             Add("CheckingSummary", "Reading the operating system, IIS, .NET Framework, installed updates, and local traces.", "正在读取操作系统、IIS、.NET Framework、已安装更新和本机痕迹。", "正在讀取作業系統、IIS、.NET Framework、已安裝更新和本機痕跡。");
             Add("RiskSafe", "Safe", "安全", "安全");
@@ -26,6 +35,10 @@ namespace NemesIISChecker
             Add("DetailTitle", "Details", "检查详情", "檢查詳情");
             Add("BtnRecheck", "Check again", "重新检查", "重新檢查");
             Add("BtnDownload", "Download patch", "下载补丁", "下載補丁");
+            Add("BtnDownloadOne", "Download", "下载", "下載");
+            Add("PatchReplaces", "Replaces {0}. Install this package.", "取代 {0}，应安装此包", "取代 {0}，應安裝此套件");
+            Add("PatchReplaced", "Replaced by {0}.", "已被 {0} 取代", "已被 {0} 取代");
+            Add("PatchMaybe", "May apply, depending on the installed .NET Framework.", "是否需要取决于已安装的 .NET Framework", "是否需要取決於已安裝的 .NET Framework");
             Add("BtnInstall", "Install patch", "安装补丁", "安裝補丁");
             Add("BtnUpdate", "Update Windows", "更新操作系统", "更新作業系統");
             Add("BtnElevate", "Recheck as administrator", "以管理员重新检查", "以系統管理員重新檢查");

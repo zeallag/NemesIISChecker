@@ -1,8 +1,8 @@
 # NemesIIS Checker
 
-检查本机是否已安装 [CVE-2026-142748](https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-142748)（NemesIIS）对应的 .NET Framework 安全更新。该更新由微软于 2026-12-08 发布。程序只读取本机信息，不连接外部服务器，也不修改系统。
+检查本机是否已安装 [CVE-2026-142748](https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-142748)（NemesIIS）对应的 .NET Framework 安全更新。该更新由微软于 2026-12-08 发布。补丁检查只读取本机信息，不修改系统。启动后会访问 GitHub Releases，查看是否有新版本。
 
-[English](#english) · [下载 v1.0](https://github.com/zeallag/NemesIISChecker/releases/tag/v1.0)
+[English](#english) · [下载 v1.1](https://github.com/zeallag/NemesIISChecker/releases/tag/v1.1)
 
 ## 它会看什么
 
@@ -10,6 +10,7 @@
 - 是否安装了 IIS，网站服务是否在运行，ASP.NET 是否启用。
 - 是否安装了受影响的 .NET Framework（3.5，以及 4.6.2–4.8.1），以及已安装的更高版本 .NET。更高版本的 .NET 不受此漏洞影响。
 - 对应 `System.Web.dll` 是否达到修复版本。已安装的更新记录只作为辅助依据。
+- 尚未安装补丁时，列出该系统的相关更新，每一项可以单独下载。Windows Server 2016 与 Windows 10 1607 上，KB5143581 取代 KB5134786；.NET 4.8 仍对应 KB5137295。
 
 判断结果：
 
@@ -33,8 +34,8 @@
 
 需要已安装 .NET Framework 4.6 或更高版本。支持 Windows 7 SP1 到 Windows 11，以及 Windows Server 2016 到 Windows Server 2025，含 32 位、64 位和 ARM64。
 
-1. 从 [Releases](https://github.com/zeallag/NemesIISChecker/releases/tag/v1.0) 下载 `NemesIISChecker-v1.0.zip` 并解压。
-2. 运行 `NemesIISChecker.exe`。界面语言跟随操作系统：简体中文、繁体中文，其他语言使用英文。
+1. 从 [Releases](https://github.com/zeallag/NemesIISChecker/releases/tag/v1.1) 下载 `NemesIISChecker-v1.1.zip` 并解压。
+2. 运行 `NemesIISChecker.exe`。界面语言跟随操作系统：简体中文、繁体中文，其他语言使用英文。有新版本时，窗口右上角会出现黄色的「更新到 v…」，点击后从 GitHub 下载新的 zip。
 3. 需要时可以使用这些按钮：
    - **重新检查**
    - **下载补丁**：打开微软更新目录中对应的搜索页，请按本机架构选择安装包。
@@ -72,9 +73,9 @@ MSBuild NemesIISChecker.sln /p:Configuration=Release
 
 ## English
 
-NemesIIS Checker looks at the local computer and reports whether the .NET Framework security update for [CVE-2026-142748](https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-142748) (NemesIIS) is installed. Microsoft published that update on December 8, 2026. The program only reads the local machine. It does not contact an external server and it does not change the system.
+NemesIIS Checker looks at the local computer and reports whether the .NET Framework security update for [CVE-2026-142748](https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-142748) (NemesIIS) is installed. Microsoft published that update on December 8, 2026. The patch check only reads the local machine and does not change the system. On startup it asks GitHub Releases whether a newer version exists.
 
-[中文](#nemesiis-checker) · [Download v1.0](https://github.com/zeallag/NemesIISChecker/releases/tag/v1.0)
+[中文](#nemesiis-checker) · [Download v1.1](https://github.com/zeallag/NemesIISChecker/releases/tag/v1.1)
 
 ### What it checks
 
@@ -82,6 +83,7 @@ NemesIIS Checker looks at the local computer and reports whether the .NET Framew
 - Whether IIS is installed, whether the web service is running, and whether ASP.NET is enabled.
 - Whether an affected .NET Framework release is installed (3.5 and 4.6.2–4.8.1), and which newer .NET releases are present. Newer .NET releases are not affected.
 - Whether `System.Web.dll` has reached the fixed file version. An installed-update record is supporting evidence only.
+- When a patch is missing, the related updates for that Windows version are listed, and each one can be downloaded on its own. On Windows Server 2016 and Windows 10 1607, KB5143581 replaces KB5134786. .NET 4.8 still uses KB5137295.
 
 | Result | Meaning |
 | --- | --- |
@@ -103,8 +105,8 @@ Finding no trace does not prove the computer was never attacked. A temporary com
 
 .NET Framework 4.6 or later must already be installed. The program runs on Windows 7 SP1 through Windows 11 and on Windows Server 2016 through Windows Server 2025, including 32-bit, 64-bit, and ARM64.
 
-1. Download `NemesIISChecker-v1.0.zip` from [Releases](https://github.com/zeallag/NemesIISChecker/releases/tag/v1.0) and extract it.
-2. Run `NemesIISChecker.exe`. The language follows the operating system: Simplified Chinese, Traditional Chinese, or English for every other language.
+1. Download `NemesIISChecker-v1.1.zip` from [Releases](https://github.com/zeallag/NemesIISChecker/releases/tag/v1.1) and extract it.
+2. Run `NemesIISChecker.exe`. The language follows the operating system: Simplified Chinese, Traditional Chinese, or English for every other language. When a newer release exists, a yellow “Update to v…” button appears at the top right and downloads the new zip from GitHub.
 3. The window can:
    - **Recheck**
    - **Download the patch**, which opens the matching search page in the Microsoft Update Catalog. Choose the package for this computer's architecture.

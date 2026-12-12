@@ -43,7 +43,8 @@ namespace NemesIISChecker
             if (requirements.Ambiguous)
             {
                 assessment.Applies = true;
-                assessment.DownloadKbs.AddRange(requirements.CandidateKbs);
+                assessment.Offers = PatchCatalog.CollectOffers(requirements);
+                AddDownloadKbs(assessment);
                 assessment.Level = iis == true ? RiskLevel.Critical : RiskLevel.Warning;
                 assessment.Summary = L.Get("SummaryAmbiguous");
                 return Finish(assessment);
@@ -53,7 +54,6 @@ namespace NemesIISChecker
             var allPassed = lines.Count > 0;
             foreach (var line in lines)
             {
-                AddKb(assessment, line.Kb);
                 if (!line.Passed)
                 {
                     allPassed = false;
@@ -73,6 +73,8 @@ namespace NemesIISChecker
 
             assessment.Applies = true;
             assessment.FullyPatched = false;
+            assessment.Offers = PatchCatalog.CollectOffers(requirements);
+            AddDownloadKbs(assessment);
             if (iis == true) assessment.Level = RiskLevel.Critical;
             else assessment.Level = RiskLevel.Warning;
             assessment.Summary = assessment.Level == RiskLevel.Critical ? L.Get("SummaryExposed") : L.Get("SummaryNoIis");
@@ -87,6 +89,15 @@ namespace NemesIISChecker
             else if (assessment.Level == RiskLevel.Warning) assessment.Title = L.Get("RiskWarning");
             else assessment.Title = L.Get("RiskCritical");
             return assessment;
+        }
+
+        private static void AddDownloadKbs(Assessment assessment)
+        {
+            foreach (var offer in assessment.Offers)
+            {
+                if (offer.Role == PatchRole.ReplacedBy) continue;
+                AddKb(assessment, offer.Kb);
+            }
         }
 
         private static void AddKb(Assessment assessment, string kb)
@@ -143,12 +154,16 @@ namespace NemesIISChecker
                     line.FileCount,
                     line.KbFound ? L.Get("KbYes") : L.Get("KbNo"),
                     line.Passed ? L.Get("ResultPass") : L.Get("ResultFail")));
-                text.AppendLine(L.Format("LinkCatalog", PatchCatalog.CatalogUrl(line.Kb)));
+                if (assessment.FullyPatched)
+                    text.AppendLine(L.Format("LinkCatalog", PatchCatalog.CatalogUrl(line.Kb)));
             }
-            if (host.Requirements != null && host.Requirements.Ambiguous)
+            if (!assessment.FullyPatched)
             {
-                foreach (var kb in host.Requirements.CandidateKbs)
-                    text.AppendLine(L.Format("LinkCatalog", PatchCatalog.CatalogUrl(kb)));
+                foreach (var offer in assessment.Offers)
+                {
+                    text.AppendLine(offer.Kb + "  " + PatchCatalog.OfferText(offer));
+                    text.AppendLine(L.Format("LinkCatalog", PatchCatalog.CatalogUrl(offer.Kb)));
+                }
             }
             text.AppendLine();
             text.AppendLine("[" + L.Get("ReportFiles") + "]");

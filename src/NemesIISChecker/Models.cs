@@ -48,11 +48,36 @@ namespace NemesIISChecker
         public string Name { get; set; }
     }
 
+    internal enum PatchRole
+    {
+        Family,
+        Replaces,
+        ReplacedBy,
+        Maybe
+    }
+
+    internal sealed class PatchRef
+    {
+        public string Kb { get; set; }
+        public PatchRole Role { get; set; }
+        public string OtherKb { get; set; }
+        public FrameworkFamily Family { get; set; }
+    }
+
     internal sealed class RequiredUpdate
     {
         public FrameworkFamily Family { get; set; }
         public string Kb { get; set; }
         public Version FixedVersion { get; set; }
+        public bool FilesDecide { get; set; }
+        public List<string> EvidenceKbs { get; private set; }
+        public List<PatchRef> Related { get; private set; }
+
+        public RequiredUpdate()
+        {
+            EvidenceKbs = new List<string>();
+            Related = new List<PatchRef>();
+        }
     }
 
     internal sealed class RequirementSet
@@ -94,10 +119,12 @@ namespace NemesIISChecker
         public bool Applies { get; set; }
         public bool FullyPatched { get; set; }
         public List<string> DownloadKbs { get; set; }
+        public List<PatchRef> Offers { get; set; }
 
         public Assessment()
         {
             DownloadKbs = new List<string>();
+            Offers = new List<PatchRef>();
         }
     }
 

@@ -179,10 +179,40 @@ namespace NemesIISChecker
 
         public static bool IsLinePatched(Version fixedVersion, IList<Version> belonging, bool anyOtherV4, bool kbFound, bool isNet35)
         {
+            return IsLinePatched(fixedVersion, belonging, anyOtherV4, kbFound, isNet35, false);
+        }
+
+        public static bool IsLinePatched(Version fixedVersion, IList<Version> belonging, bool anyOtherV4, bool kbFound, bool isNet35, bool filesDecide)
+        {
             var lowest = Lowest(belonging);
             if (lowest != null) return lowest.CompareTo(fixedVersion) >= 0;
+            if (filesDecide) return false;
             if (!isNet35 && anyOtherV4) return false;
             return kbFound;
+        }
+
+        public static List<PatchRef> CollectOffers(RequirementSet set)
+        {
+            var offers = new List<PatchRef>();
+            var seen = new List<string>();
+            if (set == null) return offers;
+            foreach (var update in set.Updates)
+            {
+                foreach (var patch in update.Related)
+                    AddOffer(offers, seen, patch);
+            }
+            foreach (var kb in set.CandidateKbs)
+                AddOffer(offers, seen, new PatchRef { Kb = kb, Role = PatchRole.Maybe });
+            return offers;
+        }
+
+        public static string OfferText(PatchRef offer)
+        {
+            if (offer == null) return "";
+            if (offer.Role == PatchRole.Replaces) return L.Format("PatchReplaces", offer.OtherKb);
+            if (offer.Role == PatchRole.ReplacedBy) return L.Format("PatchReplaced", offer.OtherKb);
+            if (offer.Role == PatchRole.Maybe) return L.Get("PatchMaybe");
+            return L.Family(offer.Family);
         }
 
         public static string CatalogUrl(string kb)
@@ -269,14 +299,41 @@ namespace NemesIISChecker
         private static void Add2016(RequirementSet set, bool has35, FrameworkFamily? net4)
         {
             if (net4 == FrameworkFamily.Net48) Add(set, FrameworkFamily.Net48, "KB5137295", Ver48);
-            else if (net4 == FrameworkFamily.Net462) Add(set, FrameworkFamily.Net462, "KB5134786", Ver462);
+            else if (net4 == FrameworkFamily.Net462) AddSuperseded(set, FrameworkFamily.Net462, Ver462);
             else if (net4 != null) set.Uncovered = true;
-            if (has35) Add(set, FrameworkFamily.Net35, "KB5134786", Ver35_1607);
+            if (has35) AddSuperseded(set, FrameworkFamily.Net35, Ver35_1607);
         }
 
-        private static void Add(RequirementSet set, FrameworkFamily family, string kb, Version fixedVersion)
+        private static void AddSuperseded(RequirementSet set, FrameworkFamily family, Version fixedVersion)
         {
-            set.Updates.Add(new RequiredUpdate { Family = family, Kb = kb, FixedVersion = fixedVersion });
+            var update = Add(set, family, "KB5143581", fixedVersion);
+            update.FilesDecide = true;
+            update.EvidenceKbs.Clear();
+            update.EvidenceKbs.Add("KB5143581");
+            update.EvidenceKbs.Add("KB5134786");
+            update.Related.Clear();
+            update.Related.Add(new PatchRef { Kb = "KB5143581", Role = PatchRole.Replaces, OtherKb = "KB5134786", Family = family });
+            update.Related.Add(new PatchRef { Kb = "KB5134786", Role = PatchRole.ReplacedBy, OtherKb = "KB5143581", Family = family });
+        }
+
+        private static RequiredUpdate Add(RequirementSet set, FrameworkFamily family, string kb, Version fixedVersion)
+        {
+            var update = new RequiredUpdate { Family = family, Kb = kb, FixedVersion = fixedVersion };
+            update.EvidenceKbs.Add(kb);
+            update.Related.Add(new PatchRef { Kb = kb, Role = PatchRole.Family, Family = family });
+            set.Updates.Add(update);
+            return update;
+        }
+
+        private static void AddOffer(List<PatchRef> offers, List<string> seen, PatchRef patch)
+        {
+            if (patch == null || string.IsNullOrEmpty(patch.Kb)) return;
+            foreach (var kb in seen)
+            {
+                if (string.Equals(kb, patch.Kb, StringComparison.OrdinalIgnoreCase)) return;
+            }
+            seen.Add(patch.Kb);
+            offers.Add(patch);
         }
 
         private static void AddCandidate(RequirementSet set, string kb)
